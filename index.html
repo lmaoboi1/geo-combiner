@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full bg-gray-900">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Geo List Combiner</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Custom scrollbar for webkit browsers */
+        textarea::-webkit-scrollbar {
+            width: 8px;
+        }
+        textarea::-webkit-scrollbar-track {
+            background: #2d3748; /* gray-800 */
+            border-radius: 10px;
+        }
+        textarea::-webkit-scrollbar-thumb {
+            background: #4a5568; /* gray-600 */
+            border-radius: 10px;
+        }
+        textarea::-webkit-scrollbar-thumb:hover {
+            background: #718096; /* gray-500 */
+        }
+        /* Simple focus ring */
+        textarea:focus, button:focus {
+            outline: none;
+            box-shadow: 0 0 0 2px #4299e1; /* blue-500 */
+        }
+        /* Custom toast notification */
+        #toast {
+            position: fixed;
+            bottom: -100px;
+            left: 50%;
+            transform: translateX(-50%);
+            transition: bottom 0.5s ease-in-out;
+            z-index: 50;
+        }
+        #toast.show {
+            bottom: 30px;
+        }
+    </style>
+</head>
+<body class="h-full text-gray-100 p-4 md:p-8">
+    <div class="max-w-7xl mx-auto">
+        
+        <header class="mb-8">
+            <h1 class="text-3xl md:text-4xl font-bold text-white">Geo List Combiner</h1>
+            <p class="text-lg text-gray-400 mt-2">Combine, merge, and mask geo lists. Accepts comma (,) or newline-separated country codes.</p>
+        </header>
+
+        <!-- Input Section -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <!-- List A -->
+            <div>
+                <div class="flex justify-between items-center mb-2">
+                    <label for="listA" class="block text-sm font-medium text-gray-300">List A (<span id="countA">0</span>)</label>
+                    <button id="clearA" class="text-sm text-blue-400 hover:text-blue-300 transition-colors">Clear</button>
+                </div>
+                <textarea id="listA" rows="10" class="w-full p-4 bg-gray-800 border border-gray-700 rounded-lg shadow-sm focus:border-blue-500 focus:ring-blue-500 text-gray-100 placeholder-gray-500" placeholder="e.g.&#10;US, GB, LK&#10;FR&#10;DE"></textarea>
+            </div>
+            
+            <!-- List B -->
+            <div>
+                <div class="flex justify-between items-center mb-2">
+                    <label for="listB" class="block text-sm font-medium text-gray-300">List B (<span id="countB">0</span>)</label>
+                    <button id="clearB" class="text-sm text-blue-400 hover:text-blue-300 transition-colors">Clear</button>
+                </div>
+                <textarea id="listB" rows="10" class="w-full p-4 bg-gray-800 border border-gray-700 rounded-lg shadow-sm focus:border-blue-500 focus:ring-blue-500 text-gray-100 placeholder-gray-500" placeholder="e.g.&#10;US&#10;JP, IN&#10;DE"></textarea>
+            </div>
+        </div>
+
+        <!-- Operations Section -->
+        <div class="my-6 py-6 border-y border-gray-700">
+            <h2 class="text-lg font-semibold text-white mb-4">Run Operations</h2>
+            <div class="flex flex-wrap gap-3">
+                <button id="opMerge" class="bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded-lg shadow transition-colors">
+                    Merge (A ∪ B)
+                </button>
+                <button id="opIntersect" class="bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2 px-4 rounded-lg shadow transition-colors">
+                    Intersect (A ∩ B)
+                </button>
+                <button id="opMask" class="bg-red-600 hover:bg-red-700 text-white font-medium py-2 px-4 rounded-lg shadow transition-colors">
+                    Mask / Diff (A - B)
+                </button>
+                <button id="opDiffB" class="bg-red-600 hover:bg-red-700 text-white font-medium py-2 px-4 rounded-lg shadow transition-colors">
+                    Diff (B - A)
+                </button>
+                <button id="opSymmetric" class="bg-purple-600 hover:bg-purple-700 text-white font-medium py-2 px-4 rounded-lg shadow transition-colors">
+                    Symmetric Diff (A Δ B)
+                </button>
+
+                <!-- New Format Buttons -->
+                <button id="opFormatA" class="bg-teal-600 hover:bg-teal-700 text-white font-medium py-2 px-4 rounded-lg shadow transition-colors">
+                    Format List A
+                </button>
+                <button id="opFormatB" class="bg-teal-600 hover:bg-teal-700 text-white font-medium py-2 px-4 rounded-lg shadow transition-colors">
+                    Format List B
+                </button>
+            </div>
+        </div>
+
+        <!-- Result Section -->
+        <div>
+            <div class="flex justify-between items-center mb-2">
+                <label for="result" class="block text-sm font-medium text-gray-300">Result (<span id="countResult">0</span>)</label>
+                <button id="copyResult" class="text-sm text-blue-400 hover:text-blue-300 transition-colors">Copy to Clipboard</button>
+            </div>
+            <textarea id="result" rows="10" readonly class="w-full p-4 bg-gray-800 border border-gray-700 rounded-lg shadow-sm text-gray-100 placeholder-gray-500 cursor-not-allowed"></textarea>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="bg-green-500 text-white py-2 px-5 rounded-lg shadow-lg">
+        Copied to clipboard!
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const listAInput = document.getElementById('listA');
+            const listBInput = document.getElementById('listB');
+            const resultOutput = document.getElementById('result');
+
+            const countA = document.getElementById('countA');
+            const countB = document.getElementById('countB');
+            const countResult = document.getElementById('countResult');
+
+            const clearA = document.getElementById('clearA');
+            const clearB = document.getElementById('clearB');
+            const copyResult = document.getElementById('copyResult');
+            const toast = document.getElementById('toast');
+
+            /**
+             * Parses raw text input into a Set of valid geos.
+             * A valid geo is a 2-letter uppercase string.
+             * @param {string} text - Raw text from textarea.
+             * @returns {Set<string>} A Set of standardized geo codes.
+             */
+            function parseGeoList(text) {
+                if (!text) return new Set();
+                
+                // Split by comma or one or more whitespace characters (handles newlines, spaces, tabs)
+                const items = text.split(/[\s,]+/);
+                
+                const geoSet = new Set();
+                items.forEach(item => {
+                    const geo = item.trim().toUpperCase();
+                    // Only add if it's exactly 2 letters
+                    if (geo.length === 2 && /^[A-Z]+$/.test(geo)) {
+                        geoSet.add(geo);
+                    }
+                });
+                return geoSet;
+            }
+
+            /**
+             * Updates the count display for a given list and its counter element.
+             * @param {HTMLTextAreaElement} inputElement - The textarea.
+             * @param {HTMLElement} countElement - The span element to display the count.
+             */
+            function updateCount(inputElement, countElement) {
+                const geoSet = parseGeoList(inputElement.value);
+                countElement.textContent = geoSet.size;
+            }
+
+            /**
+             * Displays the result set in the output textarea.
+             * @param {Set<string>} resultSet - The result of the operation.
+             */
+            function displayResult(resultSet) {
+                const sortedList = Array.from(resultSet).sort();
+                resultOutput.value = sortedList.join(', ');
+                countResult.textContent = sortedList.length;
+            }
+
+            // --- Event Listeners for Input ---
+            listAInput.addEventListener('input', () => updateCount(listAInput, countA));
+            listBInput.addEventListener('input', () => updateCount(listBInput, countB));
+
+            // --- Event Listeners for Buttons ---
+            clearA.addEventListener('click', () => {
+                listAInput.value = '';
+                updateCount(listAInput, countA);
+            });
+            clearB.addEventListener('click', () => {
+                listBInput.value = '';
+                updateCount(listBInput, countB);
+            });
+
+            copyResult.addEventListener('click', () => {
+                if (!resultOutput.value) return;
+                
+                // Use execCommand for broader compatibility in sandboxed environments
+                resultOutput.select(); // Select the text
+                resultOutput.setSelectionRange(0, 99999); // For mobile devices
+                
+                try {
+                    document.execCommand('copy');
+                    showToast('Copied to clipboard!');
+                } catch (err) {
+                    console.error('Failed to copy text: ', err);
+                    showToast('Failed to copy. Please copy manually.', true);
+                }
+                
+                // Deselect text
+                window.getSelection().removeAllRanges();
+            });
+
+            function showToast(message, isError = false) {
+                toast.textContent = message;
+                toast.className = isError 
+                    ? 'bg-red-500 text-white py-2 px-5 rounded-lg shadow-lg show' 
+                    : 'bg-green-500 text-white py-2 px-5 rounded-lg shadow-lg show';
+                
+                setTimeout(() => {
+                    toast.classList.remove('show');
+                }, 2000);
+            }
+
+            // --- Operation Button Listeners ---
+            document.getElementById('opMerge').addEventListener('click', () => {
+                const setA = parseGeoList(listAInput.value);
+                const setB = parseGeoList(listBInput.value);
+                const result = new Set([...setA, ...setB]);
+                displayResult(result);
+            });
+
+            document.getElementById('opIntersect').addEventListener('click', () => {
+                const setA = parseGeoList(listAInput.value);
+                const setB = parseGeoList(listBInput.value);
+                const result = new Set([...setA].filter(geo => setB.has(geo)));
+                displayResult(result);
+            });
+
+            document.getElementById('opMask').addEventListener('click', () => {
+                const setA = parseGeoList(listAInput.value);
+                const setB = parseGeoList(listBInput.value);
+                const result = new Set([...setA].filter(geo => !setB.has(geo)));
+                displayResult(result);
+            });
+
+            document.getElementById('opDiffB').addEventListener('click', () => {
+                const setA = parseGeoList(listAInput.value);
+                const setB = parseGeoList(listBInput.value);
+                const result = new Set([...setB].filter(geo => !setA.has(geo)));
+                displayResult(result);
+            });
+
+            document.getElementById('opSymmetric').addEventListener('click', () => {
+                const setA = parseGeoList(listAInput.value);
+                const setB = parseGeoList(listBInput.value);
+                const diffA = new Set([...setA].filter(geo => !setB.has(geo)));
+                const diffB = new Set([...setB].filter(geo => !setA.has(geo)));
+                const result = new Set([...diffA, ...diffB]);
+                displayResult(result);
+            });
+
+            // --- New Format Button Listeners ---
+            document.getElementById('opFormatA').addEventListener('click', () => {
+                const setA = parseGeoList(listAInput.value);
+                displayResult(setA);
+            });
+
+            document.getElementById('opFormatB').addEventListener('click', () => {
+                const setB = parseGeoList(listBInput.value);
+                displayResult(setB);
+            });
+        });
+    </script>
+</body>
+</html>
